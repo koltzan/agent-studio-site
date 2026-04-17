@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import './App.css'
 
 type TourKey = 'overview' | 'kanban' | 'threads' | 'org'
@@ -185,9 +185,33 @@ function App() {
 
   const flatThread = useMemo(() => flattenComments(comments), [])
   const selectedComment = flatThread.find((comment) => comment.id === activeThread) ?? flatThread[0]
+  const activeTab = tourTabs.find((tab) => tab.key === activeTour) ?? tourTabs[0]
+
+  const handleTourTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentKey: TourKey) => {
+    const currentIndex = tourTabs.findIndex((tab) => tab.key === currentKey)
+    let nextIndex = currentIndex
+
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % tourTabs.length
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + tourTabs.length) % tourTabs.length
+    if (event.key === 'Home') nextIndex = 0
+    if (event.key === 'End') nextIndex = tourTabs.length - 1
+
+    if (nextIndex !== currentIndex) {
+      event.preventDefault()
+      const nextKey = tourTabs[nextIndex].key
+      setActiveTour(nextKey)
+      requestAnimationFrame(() => {
+        const nextButton = document.getElementById(`tab-${nextKey}`) as HTMLButtonElement | null
+        nextButton?.focus()
+      })
+    }
+  }
 
   return (
     <div className="page-shell">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
       <div className="site-chrome" aria-hidden="true">
         <span />
         <span />
@@ -213,7 +237,7 @@ function App() {
         </div>
       </header>
 
-      <main>
+      <main id="main-content">
         <section className="hero-section" id="hero">
           <div className="hero-copy panel panel-glow">
             <div className="inline-chip">Modern AI operations for building and shipping</div>
@@ -347,8 +371,10 @@ function App() {
                     type="button"
                     aria-selected={activeTour === tab.key}
                     aria-controls={`panel-${tab.key}`}
+                    tabIndex={activeTour === tab.key ? 0 : -1}
                     className={activeTour === tab.key ? 'tour-tab tour-tab--active' : 'tour-tab'}
                     onClick={() => setActiveTour(tab.key)}
+                    onKeyDown={(event) => handleTourTabKeyDown(event, tab.key)}
                   >
                     {tab.label}
                   </button>
@@ -356,9 +382,9 @@ function App() {
               </div>
 
               <div className="tour-copy__body">
-                <span className="section-tag">{tourTabs.find((tab) => tab.key === activeTour)?.eyebrow}</span>
-                <h3>{tourTabs.find((tab) => tab.key === activeTour)?.title}</h3>
-                <p>{tourTabs.find((tab) => tab.key === activeTour)?.description}</p>
+                <span className="section-tag">{activeTab.eyebrow}</span>
+                <h3>{activeTab.title}</h3>
+                <p>{activeTab.description}</p>
               </div>
             </div>
 
@@ -368,6 +394,7 @@ function App() {
               {activeTour === 'threads' && (
                 <ThreadsShowcase
                   activeThread={activeThread}
+                  flattenedThread={flatThread}
                   setActiveThread={setActiveThread}
                   selectedComment={selectedComment}
                 />
@@ -584,10 +611,12 @@ function KanbanShowcase() {
 
 function ThreadsShowcase({
   activeThread,
+  flattenedThread,
   setActiveThread,
   selectedComment,
 }: {
   activeThread: string
+  flattenedThread: Array<ThreadComment & { depth: number }>
   setActiveThread: (id: string) => void
   selectedComment: ThreadComment & { depth: number }
 }) {
@@ -599,7 +628,7 @@ function ThreadsShowcase({
           <strong>Execution log</strong>
         </div>
         <div className="thread-list">
-          {flattenComments(comments).map((comment) => (
+          {flattenedThread.map((comment) => (
             <button
               key={comment.id}
               type="button"
